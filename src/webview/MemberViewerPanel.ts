@@ -121,6 +121,7 @@ export class MemberViewerPanel implements vscode.WebviewViewProvider {
     private _delphiSeen = false;
     // Blocks under the selected member that are unfolded (kept between redraws).
     private _folds = { used: true, vars: true, find: true, events: true };
+    private _menuFilter = '';
     private _dfmCache: { path: string; mtime: number; text: string } | undefined;
     private _hiLine?: vscode.TextEditorDecorationType;
     private _hiUse?: vscode.TextEditorDecorationType;
@@ -288,6 +289,7 @@ export class MemberViewerPanel implements vscode.WebviewViewProvider {
                 case 'manageLine': this.handleManageLine(Number(msg.line)); break;
                 case 'manageFold': if (msg.key === 'used' || msg.key === 'vars' || msg.key === 'find' || msg.key === 'events') { this._folds[msg.key as 'used' | 'vars' | 'find' | 'events'] = msg.open === true; } break;
                 case 'manageSearch': this.handleMemberSearch(String(msg.text ?? '')); break;
+                case 'menuFilter': this._menuFilter = String(msg.text ?? ''); break;
                 case 'manageRefresh': this._codeExplorer.refresh(); this.setTab('manage'); break;
                 case 'renameMember': await this.handleInlineRename(msg.name as string); break;
                 case 'memberAction': await this.handleMemberAction(msg.act as string); break;
@@ -997,7 +999,7 @@ export class MemberViewerPanel implements vscode.WebviewViewProvider {
         const variables = withVariables && searchable ? this.variablesBody(member, editable) : undefined;
         return {
             id: member.id, name: member.name, kindLabel, usages: use.hits, usageTotal: use.total,
-            searchable, search: this._memberSearch, searchHits: found.hits, searchTotal: found.total,
+            searchable, menuFilter: this._menuFilter, search: this._memberSearch, searchHits: found.hits, searchTotal: found.total,
             variables, signature: this.signatureOf(member), open: { ...this._folds }, ...this.formLinks(member),
         };
     }

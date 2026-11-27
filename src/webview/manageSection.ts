@@ -51,6 +51,8 @@ export interface FocusView {
     events?: { event: string; handler: string; line?: number }[];
     /** Delphi: for a TPopupMenu / TMainMenu, its items with the handler of each (`line`: where it is in the unit). */
     menuItems?: { name: string; caption: string; depth: number; shortcut: string; event?: string; handler?: string; line?: number }[];
+    /** What is typed in the filter of the menu items. */
+    menuFilter?: string;
     /** Delphi: the `Component.OnEvent` this routine is the handler of. */
     handlerOf?: string[];
     /** What the former Details tab said about the member: its kind, its attributes and its parameters. */
@@ -362,15 +364,20 @@ export function focusHtml(f: FocusView): string {
             + `</ul></details>`;
     }
     if (f.menuItems?.length) {
-        html += `<details class="mdet" data-fold="events"${open(f.open.events !== false)}><summary>Menu items (${f.menuItems.length})</summary><ul class="mhits" id="mMenuItems">`
+        html += `<details class="mdet" data-fold="events"${open(f.open.events !== false)}><summary>Menu items (<span id="mMenuCount">${f.menuItems.length}</span>)</summary>`
+            + `<div class="tool-row mfilter"><input id="mMenuFilter" class="inp" type="text" spellcheck="false" placeholder="Filter: caption, name, handler, shortcut (words, regex ok)" value="${esc(f.menuFilter ?? '')}">`
+            + `<button class="mclear${f.menuFilter ? ' on' : ''}" id="mMenuClear" title="Clear the filter">×</button></div>`
+            + `<p class="empty-section" id="mMenuNone" hidden>No menu item matches.</p><ul class="mhits" id="mMenuItems">`
             + f.menuItems.map(i => {
                 const pad = `style="padding-left:${4 + i.depth * 12}px"`;
                 const cap = i.caption === '-' ? '───' : i.caption;
                 const sc = i.shortcut ? ` <span class="mkey">${esc(i.shortcut)}</span>` : '';
-                if (!i.handler) { return `<li class="mhit off" ${pad} title="${esc(i.name)}: no OnClick"><span class="mln">${esc(i.name)}</span><span class="mtx">${esc(cap)}${sc}</span></li>`; }
+                const text = i.caption === '-' ? '' : [i.caption.replace(/&/g, ''), i.name, i.handler ?? '', i.shortcut].filter(Boolean).join(' ');
+                const data = `data-depth="${i.depth}" data-text="${esc(text)}"`;
+                if (!i.handler) { return `<li class="mhit off" ${data} ${pad} title="${esc(i.name)}: no OnClick"><span class="mln">${esc(i.name)}</span><span class="mtx">${esc(cap)}${sc}</span></li>`; }
                 return i.line === undefined
-                    ? `<li class="mhit off" ${pad} title="${esc(i.handler)} is named in the .dfm but has no implementation in this unit"><span class="mln">${esc(i.name)}</span><span class="mtx">${esc(cap)}${sc} → ${esc(i.handler)} (no implementation)</span></li>`
-                    : `<li class="mhit" ${pad} data-m-line="${i.line}" title="Go to ${esc(i.handler)} (line ${i.line + 1})"><span class="mln">${esc(i.name)}</span><span class="mtx">${esc(cap)}${sc} → ${esc(i.handler)}</span></li>`;
+                    ? `<li class="mhit off" ${data} ${pad} title="${esc(i.handler)} is named in the .dfm but has no implementation in this unit"><span class="mln">${esc(i.name)}</span><span class="mtx">${esc(cap)}${sc} → ${esc(i.handler)} (no implementation)</span></li>`
+                    : `<li class="mhit" ${data} ${pad} data-m-line="${i.line}" title="Go to ${esc(i.handler)} (line ${i.line + 1})"><span class="mln">${esc(i.name)}</span><span class="mtx">${esc(cap)}${sc} → ${esc(i.handler)}</span></li>`;
             }).join('')
             + `</ul></details>`;
     }
@@ -531,6 +538,33 @@ function initManage(api) {
             $('mSearchInfo').textContent = !m.query ? '' : (m.total ? m.total + ' line(s) match' : 'No line matches');
         });
     }
+    // the menu items: those that match stay, with the menus that lead to them
+    (function () {
+        var box = $('mMenuFilter'), list = $('mMenuItems');
+        if (!box || !list) { return; }
+        var first = null;
+        function apply() {
+            var q = box.value.trim(), test = filterTest(q), items = list.children, show = [], path = [], n = 0;
+            first = null;
+            for (var i = 0; i < items.length; i++) {
+                var depth = Number(items[i].getAttribute('data-depth')), text = items[i].getAttribute('data-text');
+                path.length = depth; path[depth] = i;
+                show[i] = !q;
+                if (q && text && test(text)) { n++; if (!first && items[i].getAttribute('data-m-line') !== null) { first = items[i]; } path.forEach(function (p) { show[p] = true; }); }
+            }
+            for (var j = 0; j < items.length; j++) { items[j].style.display = show[j] ? '' : 'none'; }
+            $('mMenuCount').textContent = q ? n + '/' + items.length : String(items.length);
+            $('mMenuNone').hidden = !q || n > 0;
+            $('mMenuClear').classList.toggle('on', !!box.value);
+        }
+        function save() { api.postMessage({ command: 'menuFilter', text: box.value }); }
+        box.addEventListener('input', function () { apply(); save(); });
+        box.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Escape') { box.value = ''; apply(); save(); } else if (ev.key === 'Enter' && first) { first.click(); }
+        });
+        $('mMenuClear').addEventListener('click', function () { box.value = ''; apply(); save(); box.focus(); });
+        apply();
+    })();
     // the objects of the used files: the host sends them when the filter changes; a click asks the host to open one (it knows where it is)
     window.addEventListener('message', function (ev) {
         var m = ev.data;

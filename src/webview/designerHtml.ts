@@ -288,6 +288,7 @@ ${layoutsCss()}
 .febar { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
 .febar button { font-size: 11px; padding: 2px 8px; }
 .febar button:disabled { opacity: 0.45; cursor: default; }
+input.mfind { width: 100%; box-sizing: border-box; margin: 3px 0 0; padding: 3px 6px; background: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-input-border, #3c3c3c); border-radius: 3px; }
 .mprev { border: 1px solid var(--vscode-panel-border, #444); border-radius: 3px; padding: 3px 0; margin: 3px 0 6px; background: var(--vscode-editorWidget-background, rgba(128,128,128,0.08)); }
 .mrow { display: flex; align-items: center; gap: 4px; padding: 2px 6px 2px 4px; cursor: pointer; font-size: 11.5px; }
 .mrow:hover { background: var(--vscode-list-hoverBackground); }
@@ -1464,6 +1465,26 @@ ${ergoHtml()}${helpHtml()}
     });
     return s;
   }
+  /* The filter of the menu items: words in any order, each a regular expression (plain text when it is not one); a match keeps the menus that lead to it */
+  var menuQuery = '';
+  function menuTest(q) {
+    var tokens = q.trim().split(/\\s+/).filter(Boolean).map(function (w) {
+      try { return new RegExp(w, 'i'); } catch (err) { var l = w.toLowerCase(); return { test: function (t) { return t.toLowerCase().indexOf(l) >= 0; } }; }
+    });
+    return function (text) { return tokens.every(function (r) { return r.test(text); }); };
+  }
+  function filterMenu(box, q) {
+    var test = menuTest(q), items = box.querySelectorAll('[data-depth]'), show = [], path = [], n = 0;
+    q = q.trim();
+    for (var i = 0; i < items.length; i++) {
+      var depth = Number(items[i].getAttribute('data-depth')), text = items[i].getAttribute('data-text');
+      path.length = depth; path[depth] = i;
+      show[i] = !q;
+      if (q && text && test(text)) { n++; path.forEach(function (p) { show[p] = true; }); }
+    }
+    for (var j = 0; j < items.length; j++) { items[j].style.display = show[j] ? '' : 'none'; }
+    var none = box.querySelector('.mnone'); if (none) { none.style.display = q && !n ? '' : 'none'; }
+  }
   function menuPreview(b, n) {
     var box = el('div', 'mprev');
     var rows = 0;
@@ -1471,8 +1492,10 @@ ${ergoHtml()}${helpHtml()}
       item.children.forEach(function (c) {
         if (kind(c.cls) !== 'menuitem') { return; }
         rows++;
-        if (c.caption === '-') { var line = el('div', 'msep'); line.style.marginLeft = (depth * 14 + 4) + 'px'; box.appendChild(line); return; }
+        if (c.caption === '-') { var line = el('div', 'msep'); line.style.marginLeft = (depth * 14 + 4) + 'px'; line.setAttribute('data-depth', String(depth)); box.appendChild(line); return; }
         var r = el('div', 'mrow' + (c.enabled ? '' : ' off') + (c.visible ? '' : ' hid') + (state.sel.indexOf(c.name) >= 0 ? ' sel' : ''));
+        r.setAttribute('data-depth', String(depth));
+        r.setAttribute('data-text', [menuShown(c.caption !== undefined ? c.caption : c.name), c.name, (c.events && c.events['OnClick']) || '', c.shortcut || ''].join(' '));
         r.setAttribute('data-pick', c.name); r.style.paddingLeft = (depth * 14 + 4) + 'px'; r.title = c.name + (c.visible ? '' : ' (not visible)') + (c.enabled ? '' : ' (disabled)');
         r.appendChild(el('span', 'mchk', c.props['RadioItem'] === 'True' && c.props['Checked'] === 'True' ? '●' : (c.props['Checked'] === 'True' ? '✓' : '')));
         r.appendChild(el('span', 'mcap', menuShown(c.caption !== undefined ? c.caption : c.name)));
@@ -1486,6 +1509,18 @@ ${ergoHtml()}${helpHtml()}
     walk(n, 0);
     if (!rows) { box.appendChild(el('div', 'hint', 'No item yet: add one above, or pick TMenuItem in the palette (System) while the menu is selected.')); }
     b.appendChild(el('div', 'fehead', 'Preview'));
+    if (rows) {
+      var filter = el('input', 'mfind'); filter.type = 'text'; filter.value = menuQuery; filter.spellcheck = false;
+      filter.placeholder = 'Filter the items: caption, name, handler, shortcut';
+      filter.addEventListener('input', function () { menuQuery = filter.value; filterMenu(box, menuQuery); });
+      filter.addEventListener('keydown', function (ev) {
+        // the other keys are left to bubble, for the shortcuts of VS Code
+        if (ev.key === 'Escape') { menuQuery = filter.value = ''; filterMenu(box, ''); }
+      });
+      b.appendChild(filter);
+      box.appendChild(el('div', 'hint mnone', 'No menu item matches.'));
+      filterMenu(box, menuQuery);
+    }
     b.appendChild(box);
     // the controls that show this popup menu (their PopupMenu property)
     var users = Object.keys(byName).filter(function (k) { return byName[k].props && byName[k].props['PopupMenu'] === n.name; });

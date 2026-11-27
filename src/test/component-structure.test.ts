@@ -164,7 +164,8 @@ test('a TPopupMenu lists its items, sub-items included, with the handler of each
         { name: 'miSep', caption: '-', depth: 0, shortcut: '' },
         { name: 'miSub', caption: 'Sub', depth: 1, shortcut: '', event: 'OnClick', handler: 'miSubClick' },
     ] });
-    assert.match(html, /Menu items \(3\)/);
+    assert.match(html, /Menu items \(<span id="mMenuCount">3<\/span>\)/);
+    assert.match(html, /id="mMenuFilter"/, 'with a filter of the items');
     assert.match(html, /data-m-line="41"[^>]*><span class="mln">miOpen<\/span><span class="mtx">Open <span class="mkey">Ctrl\+O<\/span> → miOpenClick/, 'a handler is one click away');
     assert.match(html, /class="mhit off"[^>]*><span class="mln">miSep<\/span><span class="mtx">───/, 'a separator has no handler');
     assert.match(html, /class="mhit off"[^>]*padding-left:16px[^>]*>[^]*miSubClick \(no implementation\)/, 'a handler without code is said so, the sub-item is indented');

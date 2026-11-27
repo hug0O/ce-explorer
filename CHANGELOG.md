@@ -2,6 +2,9 @@
 
 Every release of Code Explorer, newest first. The sidebar shows the same list, folded, at the bottom of each tab.
 
+## 0.1.113 — 2026-11-27
+- **A filter for the menu items.** In Structure, on a `TPopupMenu` or a `TMainMenu`, and in the inspector of the form designer, a box above the items searches the caption, the name, the `OnClick` handler and the shortcut (words in any order, each one a regular expression). The menus that lead to a match stay shown; `Escape` clears, and in Structure `Enter` goes to the code of the first match.
+
 ## 0.1.112 — 2026-11-13
 - The files are checked out with LF line endings (`.gitattributes`): the tests of the publishing workflow failed on the Windows runner of GitHub, where git turns them into CRLF. The version 0.1.111 was never published; this one is the first to go out by the workflow.
 
